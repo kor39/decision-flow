@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HRV 訓練決策河流</title>
+    <style>
+        :root {
+            --river-color: #3498db;
+            --river-bg: #e3f2fd;
+            --card-bg: #ffffff;
+            --text-main: #2c3e50;
+            --text-sub: #636e72;
+            --accent-green: #27ae60;
+            --accent-orange: #e67e22;
+            --accent-red: #c0392b;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+            background-color: #f4f6f8;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            background: var(--text-main);
+            color: white;
+            width: 100%;
+            padding: 20px 0;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; }
+        p.subtitle { margin: 5px 0 0; opacity: 0.8; font-size: 0.9rem; }
+
+        /* 河流容器 */
+        .river-container {
+            width: 100%;
+            max-width: 600px;
+            padding: 40px 20px 100px; /* 底部留白給最後結果 */
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        /* 中央的河流線 */
+        .river-line {
+            position: absolute;
+            left: 50%;
+            top: 40px;
+            bottom: 0;
+            width: 4px;
+            background: #dcdcdc;
+            transform: translateX(-50%);
+            z-index: 0;
+            transition: height 0.5s ease;
+        }
+
+        /* 當前進度的河流顏色 */
+        .river-progress {
+            position: absolute;
+            left: 50%;
+            top: 40px;
+            width: 4px;
+            background: var(--river-color);
+            transform: translateX(-50%);
+            z-index: 0;
+            height: 0; /* JS will control this */
+            transition: height 0.8s ease-in-out;
+        }
+
+        /* 節點 (問題與回答) */
+        .node {
+            position: relative;
+            z-index: 1;
+            margin-bottom: 40px;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: flowIn 0.6s forwards;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        @keyframes flowIn {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 節點圖示 (圓圈) */
+        .node-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: white;
+            border: 4px solid var(--river-color);
+            color: var(--river-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 18px;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: all 0.3s;
+        }
+
+        .node.completed .node-icon {
+            background: var(--river-color);
+            color: white;
+            border-color: var(--river-color);
+        }
+
+        /* 卡片本體 */
+        .card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            width: 100%;
+            text-align: center;
+            position: relative;
+        }
+
+        /* 卡片的小箭頭 */
+        .card::before {
+            content: '';
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 0 10px 10px 10px;
+            border-style: solid;
+            border-color: transparent transparent var(--card-bg) transparent;
+        }
+
+        .question-text {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        /* 按鈕群組 */
+        .options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .btn {
+            padding: 12px;
+            border: 2px solid #eee;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.2s;
+            color: var(--text-main);
+        }
+
+        .btn:hover {
+            border-color: var(--river-color);
+            background: var(--river-bg);
+            color: var(--river-color);
+        }
+
+        /* 歷史回答樣式 (使用者選完後) */
+        .answer-display {
+            display: none;
+            background: var(--river-bg);
+            color: var(--river-color);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            margin-top: -10px; 
+            border: 1px solid var(--river-color);
+        }
+
+        .node.completed .card {
+            display: none; /* 隱藏問題卡片 */
+        }
+        
+        .node.completed .answer-display {
+            display: inline-block; /* 顯示選擇的答案 */
+        }
+
+        /* 結果卡片樣式 */
+        .result-node .card {
+            border-top: 5px solid;
+            max-width: 100%;
+        }
+
+        .result-icon { font-size: 3rem; margin-bottom: 10px; display: block; }
+        .result-title { font-size: 1.5rem; font-weight: bold; margin-bottom: 10px; }
+        .result-desc { color: var(--text-sub); line-height: 1.6; margin-bottom: 15px; }
+        
+        .restart-btn {
+            background: var(--text-main);
+            color: white;
+            border: none;
+            padding: 10px 30px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 1rem;
+            margin-top: 20px;
+        }
+
+        /* 手機適配 */
+        @media (max-width: 480px) {
+            .options { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>HRV 訓練決策河流</h1>
+    <p class="subtitle">跟隨水流，找出今天的最佳訓練方案</p>
+</header>
+
+<div class="river-container" id="riverContainer">
+    <div class="river-line"></div>
+    <div class="river-progress" id="riverProgress"></div>
+    
+    <!-- Nodes will be injected here by JS -->
+</div>
+
+<script>
+    // --- 決策邏輯資料庫 ---
+    // 這完全對應之前的 React/SVG 邏輯
+    const DECISION_TREE = {
+        start: {
+            id: 'start',
+            step: 1,
+            text: "早安！請問您今天早上的 HRV 數值狀態是？",
+            icon: "1",
+            options: [
+                { label: "🟢 高於/等於基準 (HRV+)", value: "high", next: "check_fatigue" },
+                { label: "🔴 低於基準 (HRV-)", value: "low", next: "check_stagnation" }
+            ]
+        },
+        // 分支 A: HRV 高
+        check_fatigue: {
+            id: 'check_fatigue',
+            step: 2,
+            text: "數值不錯。但需檢查疲勞累積：\n過去「連續兩天」是否都進行了高強度訓練？",
+            icon: "2",
+            options: [
+                { label: "是，已連操兩天", value: "yes", next: "result_safety_high" },
+                { label: "否，昨天較輕鬆", value: "no", next: "check_9day" }
+            ]
+        },
+        // 分支 B: HRV 低
+        check_stagnation: {
+            id: 'check_stagnation',
+            step: 2,
+            text: "身體需要調整。檢查恢復狀況：\n過去「連續兩天」是否都已經完全休息？",
+            icon: "2",
+            options: [
+                { label: "是，已連休兩天", value: "yes", next: "result_light_active" },
+                { label: "否，昨天有動", value: "no", next: "result_rest" }
+            ]
+        },
+        // 全局檢查: 9天連練
+        check_9day: {
+            id: 'check_9day',
+            step: 3,
+            text: "最後確認：\n包含今天，您是否已「連續訓練超過 9 天」沒有完全休息？",
+            icon: "3",
+            options: [
+                { label: "是，已連練9天", value: "yes", next: "result_safety_9day" },
+                { label: "否，有休息過", value: "no", next: "result_train_high" }
+            ]
+        },
+        
+        // --- 結果節點 ---
+        result_train_high: {
+            type: 'result',
+            title: "高強度訓練",
+            desc: "您的 HRV 狀態良好且未觸發安全限制。今天適合進行間歇跑、重量訓練或比賽配速練習。",
+            icon: "🔥",
+            color: "#27ae60"
+        },
+        result_safety_high: {
+            type: 'result',
+            title: "強制低強度",
+            desc: "雖然 HRV 正常，但因已「連續兩天高強度」，為避免受傷與過度訓練，今天強制降階。",
+            icon: "🛡️",
+            color: "#2980b9"
+        },
+        result_rest: {
+            type: 'result',
+            title: "低強度或休息",
+            desc: "HRV 低於基準，顯示身體尚未完全恢復。建議進行輕鬆跑 (Easy Run) 或完全休息。",
+            icon: "🛌",
+            color: "#e67e22"
+        },
+        result_light_active: {
+            type: 'result',
+            title: "輕度活動 (Active Recovery)",
+            desc: "雖 HRV 較低，但已連續休息兩天。為避免體能停滯，建議做些快走、瑜伽等輕度活動。",
+            icon: "🤸",
+            color: "#16a085"
+        },
+        result_safety_9day: {
+            type: 'result',
+            title: "強制休息日",
+            desc: "已連續訓練 9 天。無論數值如何，今天必須強制完全休息以重置身體壓力。",
+            icon: "🛑",
+            color: "#c0392b"
+        }
+    };
+
+    // --- 應用程式控制器 ---
+    const container = document.getElementById('riverContainer');
+    const progressBar = document.getElementById('riverProgress');
+    
+    // 初始化
+    function init() {
+        container.innerHTML = '<div class="river-line"></div><div class="river-progress" id="riverProgress"></div>';
+        // 重新抓取 progress element 因為 innerHTML 被重置
+        const newProgress = document.getElementById('riverProgress');
+        renderNode('start', newProgress);
+    }
+
+    // 渲染節點
+    function renderNode(nodeId, progressEl) {
+        const data = DECISION_TREE[nodeId];
+        if (!data) return;
+
+        const nodeWrapper = document.createElement('div');
+        nodeWrapper.className = data.type === 'result' ? 'node result-node' : 'node';
+        nodeWrapper.id = `node-${nodeId}`;
+
+        // 構建 HTML
+        let innerHTML = '';
+
+        if (data.type === 'result') {
+            // 結果卡片
+            innerHTML = `
+                <div class="node-icon" style="background:${data.color}; color:white; border-color:${data.color}">★</div>
+                <div class="card" style="border-color: ${data.color}">
+                    <span class="result-icon">${data.icon}</span>
+                    <div class="result-title" style="color: ${data.color}">${data.title}</div>
+                    <div class="result-desc">${data.desc}</div>
+                    <button class="restart-btn" onclick="init()">重新開始</button>
+                </div>
+            `;
+            // 更新進度條到底
+            setTimeout(() => {
+                const totalHeight = container.scrollHeight;
+                progressEl.style.height = (totalHeight - 100) + 'px';
+            }, 100);
+
+        } else {
+            // 問題卡片
+            innerHTML = `
+                <div class="node-icon">${data.icon}</div>
+                <div class="answer-display" id="ans-${nodeId}"></div>
+                <div class="card" id="card-${nodeId}">
+                    <div class="question-text">${data.text.replace(/\n/g, '<br>')}</div>
+                    <div class="options">
+                        ${data.options.map(opt => `
+                            <button class="btn" onclick="handleChoice('${nodeId}', '${opt.next}', '${opt.label}')">
+                                ${opt.label}
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            
+            // 更新進度條到這個節點
+            setTimeout(() => {
+               updateProgress(nodeWrapper, progressEl);
+            }, 100);
+        }
+
+        nodeWrapper.innerHTML = innerHTML;
+        container.appendChild(nodeWrapper);
+        
+        // 滾動到新節點
+        if (nodeId !== 'start') {
+            setTimeout(() => {
+                nodeWrapper.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 300);
+        }
+    }
+
+    // 處理選擇
+    window.handleChoice = function(currentId, nextId, label) {
+        const currentNode = document.getElementById(`node-${currentId}`);
+        const card = document.getElementById(`card-${currentId}`);
+        const answerDisplay = document.getElementById(`ans-${currentId}`);
+        
+        // 1. 標記當前節點為完成 (視覺變換)
+        currentNode.classList.add('completed');
+        
+        // 2. 顯示剛剛選的答案
+        answerDisplay.textContent = label; // 只顯示文字，例如 "高於基準"
+
+        // 3. 渲染下一個節點
+        const progressEl = document.getElementById('riverProgress');
+        renderNode(nextId, progressEl);
+    };
+
+    function updateProgress(currentNode, progressEl) {
+        // 計算這條藍線應該多長：從頂部到當前節點的頂部
+        const offsetTop = currentNode.offsetTop;
+        progressEl.style.height = offsetTop + 'px';
+    }
+
+    // 啟動 App
+    init();
+
+</script>
+
+</body>
+</html>
